@@ -1,0 +1,59 @@
+# Sentinella esterna di 4Buildings: ogni 15 minuti chiama /api/health della piattaforma e fallisce (GitHub manda
+# un'email a chi ha scritto l'ultima modifica della pianificazione, o a chi ha avviato il giro a mano) se il database
+# non risponde, l'orologio è fermo da più di 20 minuti, la coda degli invii è ferma o l'ultima copia del database ha più
+# di 36 ore. Le regole stanno in scripts/sentinella.mjs, copia di quello del repository privato della piattaforma.
+#
+# Sta in un repository pubblico perché qui i minuti di Actions non si pagano: nel repository privato un giro ogni
+# 15 minuti consumerebbe circa 2.900 minuti al mese. /api/health è già pubblico e non espone dati riservati.
+# GitHub spegne le pianificazioni dei repository pubblici senza attività da 60 giorni: il giro del primo del mese
+# aggiorna vivo.txt con un commit, così non succede.
+#
+# Prova di un guasto: Actions → Sentinella → Run workflow, «indirizzo» = https://esempio.invalid.
+name: Sentinella
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+    - cron: "7 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      indirizzo:
+        description: "Indirizzo da controllare (vuoto = produzione). Per simulare un guasto: https://esempio.invalid"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sentinella
+  cancel-in-progress: false
+
+jobs:
+  controlla:
+    if: github.event.schedule != '7 6 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - name: Stato della piattaforma
+        run: node scripts/sentinella.mjs "$INDIRIZZO"
+        env:
+          INDIRIZZO: ${{ inputs.indirizzo || vars.SENTINELLA_URL || 'https://4buildings-app.vercel.app' }}
+
+  vivo:
+    if: github.event.schedule == '7 6 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Attività mensile (le pianificazioni restano accese)
+        run: |
+          date -u +"%Y-%m-%dT%H:%MZ" > vivo.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vivo.txt
+          git commit -m "Sentinella: attività mensile"
+          git push
