@@ -40,6 +40,8 @@ jobs:
         run: node scripts/sentinella.mjs "$INDIRIZZO"
         env:
           INDIRIZZO: ${{ inputs.indirizzo || vars.SENTINELLA_URL || 'https://4buildings-app.vercel.app' }}
+          # facoltativa: ore di AI in pausa oltre le quali il giro fallisce (vuota = mai, l'AI ferma resta un avviso)
+          SENTINELLA_AI_ORE: ${{ vars.SENTINELLA_AI_ORE }}
 
   vivo:
     if: github.event.schedule == '7 6 1 * *'
